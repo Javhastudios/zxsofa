@@ -66,7 +66,7 @@ class TapeToolsTest {
             Thread.sleep(1500)
 
             compose.onNodeWithText("Información de la cinta").performScrollTo().performClick()
-            waitText("Duración real"); Thread.sleep(1000)
+            waitText("DURACIÓN REAL"); Thread.sleep(1000)
             shot("INFO")
             inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK); Thread.sleep(1200)
 

@@ -44,7 +44,8 @@ class SplitTest {
             compose.onNodeWithText("Recopilacion de prueba", substring = true).performClick()
             Thread.sleep(1500)
             compose.onNodeWithText("Separar programas (3)").performScrollTo().performClick()
-            Thread.sleep(1200)
+            compose.waitUntil(5000) { compose.onAllNodes(hasText("Separar 3")).fetchSemanticsNodes().isNotEmpty() }
+            Thread.sleep(2500)
             shot("DIALOG")
             compose.onNodeWithText("Separar 3").performClick()
             Thread.sleep(3000)
@@ -53,8 +54,8 @@ class SplitTest {
             assertTrue(titles.containsAll(listOf("Juego Uno", "Juego Dos", "Tres")))
             assertTrue(titles.any { it.startsWith("Recopilacion") })
             compose.waitForIdle()
-            inst.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
-            Thread.sleep(1500)
+            inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            Thread.sleep(2500)
             shot("AFTER")
             Log.i("ZXSofaTest", "Separar recopilación: OK")
         }

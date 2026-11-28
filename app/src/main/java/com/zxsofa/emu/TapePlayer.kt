@@ -43,6 +43,7 @@ class TapePlayer(private val wav: File, val rate: Int, val totalSamples: Long, p
     }
 
     fun pause() {
+        android.util.Log.i("ZXSofa", "Cinta: pausa pedida (sonando=$playing)", Throwable())
         if (!playing) return
         val pos = position
         playing = false
@@ -110,6 +111,7 @@ class TapePlayer(private val wav: File, val rate: Int, val totalSamples: Long, p
             android.util.Log.w("ZXSofa", "Reproductor de cinta", e)
         } finally {
             val heard = startPos + (t.playbackHeadPosition.toLong() and 0xFFFFFFFFL)
+            android.util.Log.i("ZXSofa", "Cinta: fin del hilo pos=$pos oído=$heard sonando=$playing parada=$hitStop")
             try { t.pause(); t.flush(); t.release() } catch (_: Exception) {}
             track = null
             if (playing) {

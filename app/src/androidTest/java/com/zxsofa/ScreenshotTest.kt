@@ -74,4 +74,30 @@ class ScreenshotTest {
             }
         }
     }
+
+    @Test
+    fun capturaCatalogo() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val ctx = inst.targetContext
+        val app = ctx.applicationContext as ZXSofaApp
+        kotlinx.coroutines.runBlocking {
+            listOf("Manic Miner", "Jetpac", "Atic Atac", "Knight Lore", "Head Over Heels", "Saboteur").forEach { n ->
+                app.repository.importBytes("$n.sna", testSna())
+            }
+            app.repository.refresh()
+        }
+        inst.uiAutomation.setRotation(android.app.UiAutomation.ROTATION_FREEZE_0)
+        Settings(ctx).catalogView = "GRID"
+        for ((name, view) in listOf("GRID" to "GRID", "LIST" to "LIST")) {
+            Settings(ctx).catalogView = view
+            ActivityScenario.launch(com.zxsofa.ui.MainActivity::class.java).use {
+                Thread.sleep(4000)
+                val bmp = inst.uiAutomation.takeScreenshot()
+                val small = Bitmap.createScaledBitmap(bmp, bmp.width / 2, bmp.height / 2, true)
+                val out = ByteArrayOutputStream()
+                small.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP).chunked(3000).forEachIndexed { i, c -> Log.i("ZXSofaShot", "$name|$i|$c") }
+            }
+        }
+    }
 }

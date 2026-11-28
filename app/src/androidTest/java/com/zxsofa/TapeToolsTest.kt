@@ -74,6 +74,9 @@ class TapeToolsTest {
             waitText("Reproducir", 30000); Thread.sleep(500)
             compose.onNodeWithTag("tapePlay").performClick()
             Thread.sleep(3500)
+            // El reloj de Compose en las pruebas solo avanza cuando la prueba lo pide
+            compose.mainClock.advanceTimeBy(300)
+            Thread.sleep(300)
             shot("PLAYER")
             compose.onNodeWithTag("tapePlay").performClick()
             inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK); Thread.sleep(1200)

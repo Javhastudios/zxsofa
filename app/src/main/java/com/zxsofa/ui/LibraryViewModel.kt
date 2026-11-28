@@ -247,6 +247,22 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun splitCompilation(game: Game, programs: List<com.zxsofa.data.TapeSplitter.Program>, deleteOriginal: Boolean) =
+        viewModelScope.launch {
+            busy = true
+            val added = try { repo.splitCompilation(game, programs, deleteOriginal) } catch (e: Exception) { emptyList() }
+            busy = false
+            _messages.tryEmit(
+                when {
+                    added.isEmpty() -> "No se ha añadido ningún programa (quizá ya estaban en la colección)"
+                    deleteOriginal -> "Separados ${added.size} programas; la cinta original se ha borrado"
+                    else -> "Separados ${added.size} programas; la cinta original sigue en la colección"
+                }
+            )
+            if (deleteOriginal && added.isNotEmpty()) { backStack.clear(); backStack.add(Screen.Catalog) }
+            identifyAll(added)
+        }
+
     private fun identifyAll(list: List<Game>) {
         if (list.isEmpty()) return
         viewModelScope.launch {

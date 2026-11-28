@@ -188,6 +188,25 @@ class GameRepository(private val context: Context) {
         newGame.copy(id = id)
     }
 
+    /**
+     * Separa los programas elegidos de una cinta recopilatoria: cada uno pasa a ser un juego
+     * de la colección. La cinta original se conserva salvo que se pida lo contrario.
+     */
+    suspend fun splitCompilation(game: Game, programs: List<TapeSplitter.Program>, deleteOriginal: Boolean): List<Game> =
+        withContext(Dispatchers.IO) {
+            val added = mutableListOf<Game>()
+            for (p in programs) {
+                val ext = if (p.isTzx) "tzx" else "tap"
+                val name = TapeSplitter.prettyName(p.name).replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifBlank { "Programa" }
+                when (val r = importBytes("$name.$ext", TapeSplitter.extract(p))) {
+                    is ImportResult.Added -> added += r.game
+                    else -> {}
+                }
+            }
+            if (deleteOriginal && added.isNotEmpty()) db.get(game.id)?.let { delete(it) }
+            added
+        }
+
     /** Quita una cinta extra del juego (no la principal). */
     suspend fun removeTape(game: Game, path: String) = withContext(Dispatchers.IO) {
         val g = db.get(game.id) ?: return@withContext

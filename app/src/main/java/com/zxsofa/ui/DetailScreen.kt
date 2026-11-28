@@ -1,5 +1,15 @@
 package com.zxsofa.ui
 
+import com.zxsofa.data.TapeSplitter
+import com.zxsofa.data.Sides
+import androidx.compose.material.icons.filled.CallSplit
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateListOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +50,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -180,10 +191,92 @@ private fun ActionButtons(vm: LibraryViewModel, game: Game, onDelete: () -> Unit
             Icon(if (game.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null)
             Spacer(Modifier.width(6.dp)); Text(if (game.favorite) "Favorito" else "Marcar favorito")
         }
+        // Recopilaciones: separar los programas solo si el usuario lo pide
+        val programs by produceState(emptyList<TapeSplitter.Program>(), game.allFiles) {
+            value = withContext(Dispatchers.IO) { TapeSplitter.programs(game.allFiles) }
+        }
+        var splitting by remember { mutableStateOf(false) }
+        if (programs.size >= 2) {
+            OutlinedButton(onClick = { splitting = true }) {
+                Icon(Icons.Default.CallSplit, null); Spacer(Modifier.width(6.dp)); Text("Separar programas (${programs.size})")
+            }
+        }
+        if (splitting) SplitDialog(game, programs, onDismiss = { splitting = false }) { chosen, deleteOriginal ->
+            splitting = false
+            vm.splitCompilation(game, chosen, deleteOriginal)
+        }
         OutlinedButton(onClick = onDelete) {
             Icon(Icons.Default.Delete, null); Spacer(Modifier.width(6.dp)); Text("Eliminar")
         }
     }
+}
+
+/** Elegir qué programas de una recopilación pasan a ser juegos aparte. */
+@Composable
+private fun SplitDialog(
+    game: Game,
+    programs: List<TapeSplitter.Program>,
+    onDismiss: () -> Unit,
+    onSplit: (List<TapeSplitter.Program>, Boolean) -> Unit,
+) {
+    val chosen = remember { mutableStateListOf<Int>().apply { addAll(programs.indices) } }
+    var deleteOriginal by remember { mutableStateOf(false) }
+    val multiFile = game.allFiles.size > 1
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Separar programas") },
+        text = {
+            Column {
+                Text(
+                    "Cada programa marcado se añade a la colección como un juego aparte, con su cargador y sus bloques.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { chosen.clear(); chosen.addAll(programs.indices) }) { Text("Todos") }
+                    TextButton(onClick = { chosen.clear() }) { Text("Ninguno") }
+                }
+                LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                    items(programs.size) { i ->
+                        val p = programs[i]
+                        val on = i in chosen
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .toggleable(value = on, onValueChange = { if (it) chosen.add(i) else chosen.remove(i) })
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = on, onCheckedChange = null)
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(TapeSplitter.prettyName(p.name), style = MaterialTheme.typography.bodyLarge)
+                                val side = if (multiFile) Sides.label(p.sourcePath, game.allFiles.indexOf(p.sourcePath)) + " · " else ""
+                                Text(
+                                    side + "${p.blocks} bloques · ${p.size / 1024} KB" + if (p.turbo) " · turbo" else "",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().toggleable(value = deleteOriginal, onValueChange = { deleteOriginal = it }).padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = deleteOriginal, onCheckedChange = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Borrar después la cinta completa", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSplit(chosen.sorted().map { programs[it] }, deleteOriginal) }, enabled = chosen.isNotEmpty()) {
+                Text("Separar ${chosen.size}")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
 }
 
 private fun controlsSummary(g: Game): String {

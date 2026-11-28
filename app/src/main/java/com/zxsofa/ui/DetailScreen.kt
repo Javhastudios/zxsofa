@@ -252,7 +252,7 @@ private fun SplitDialog(
                                 Text(TapeSplitter.prettyName(p.name), style = MaterialTheme.typography.bodyLarge)
                                 val side = if (multiFile) Sides.label(p.sourcePath, game.allFiles.indexOf(p.sourcePath)) + " · " else ""
                                 Text(
-                                    side + "${p.blocks} bloques · ${p.size / 1024} KB" + if (p.turbo) " · turbo" else "",
+                                    side + "${p.blocks} bloques · " + (if (p.size < 1024) "${p.size} bytes" else "${p.size / 1024} KB") + if (p.turbo) " · turbo" else "",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

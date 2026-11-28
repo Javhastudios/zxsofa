@@ -72,6 +72,7 @@ fun CatalogScreen(vm: LibraryViewModel, onAddFile: () -> Unit, onOpen: (Game) ->
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val wide = maxWidth >= 600.dp
     Column(Modifier.fillMaxSize()) {
+    Column(Modifier.weight(1f).fillMaxWidth()) {
         val actions: @Composable () -> Unit = {
             ViewModeButton(vm.viewMode) { vm.changeViewMode(it) }
             IconButton(onClick = { showFree = true }) { Icon(Icons.Default.Computer, "Encender el Spectrum sin juego") }
@@ -152,7 +153,21 @@ fun CatalogScreen(vm: LibraryViewModel, onAddFile: () -> Unit, onOpen: (Game) ->
             ViewMode.SHELF -> ShelfView(games, onOpen)
         }
     }
+        AppFooter()
     }
+    }
+}
+
+/** Pie de la pantalla principal. */
+@Composable
+fun AppFooter(modifier: Modifier = Modifier) {
+    Text(
+        "2026 Javha retro gaming",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = modifier.fillMaxWidth().padding(vertical = 6.dp),
+    )
 }
 
 @Composable

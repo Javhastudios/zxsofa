@@ -209,6 +209,7 @@ class UploadServer(
 <p style="margin-top:32px"><a style="color:#f2d000" href="/backup.zip">⬇ Descargar copia de seguridad de esta colección</a> ·
 <a style="color:#f2d000" href="/backup.zip?revistas=1">con las revistas</a><br>
 <small>Juegos, carátulas, fichas y partidas en un .zip. Para restaurarla, súbela aquí o añádela con el botón + de la app.</small></p>
+<footer style="margin-top:40px;text-align:center;opacity:.6;font-size:13px">2026 Javha retro gaming</footer>
 <script>
 const log=document.getElementById('log'),drop=document.getElementById('drop');
 async function send(files){for(const f of files){const li=document.createElement('li');li.textContent=f.name+'…';log.prepend(li);

@@ -114,6 +114,7 @@ fun SettingsScreen(vm: LibraryViewModel) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            AppFooter(Modifier.padding(top = 16.dp))
             Spacer(Modifier.height(40.dp))
         }
     }

@@ -79,7 +79,7 @@ class TapeToolsTest {
             inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK); Thread.sleep(1200)
 
             compose.onNodeWithText("Exportar").performScrollTo().performClick()
-            Thread.sleep(1000)
+            waitText("Guardar como TAP"); Thread.sleep(1000)
             shot("EXPORT")
             compose.onNodeWithText("Guardar como TAP").performClick()
             waitText("Archivo listo"); Thread.sleep(800)

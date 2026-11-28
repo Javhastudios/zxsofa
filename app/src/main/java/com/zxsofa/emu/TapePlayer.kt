@@ -74,6 +74,7 @@ class TapePlayer(private val wav: File, val rate: Int, val totalSamples: Long, p
         startPos = writePos
         track = t
         t.play()
+        android.util.Log.i("ZXSofa", "Cinta: reproduciendo desde ${writePos} de $totalSamples (estado ${t.state})")
         val bytes = ByteArray(4096 * 2)
         val samples = ShortArray(4096)
         var pos = writePos
@@ -105,7 +106,8 @@ class TapePlayer(private val wav: File, val rate: Int, val totalSamples: Long, p
                 val end = pos - startPos
                 while (playing && (t.playbackHeadPosition.toLong() and 0xFFFFFFFFL) < end) Thread.sleep(20)
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            android.util.Log.w("ZXSofa", "Reproductor de cinta", e)
         } finally {
             val heard = startPos + (t.playbackHeadPosition.toLong() and 0xFFFFFFFFL)
             try { t.pause(); t.flush(); t.release() } catch (_: Exception) {}

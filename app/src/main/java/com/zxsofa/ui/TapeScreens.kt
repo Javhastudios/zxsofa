@@ -254,9 +254,10 @@ private fun blockTitle(b: TapeTools.Block): String = when {
 fun safeFileName(s: String) = s.replace(Regex("[\\\\/:*?\"<>|]"), " ").replace(Regex("\\s+"), " ").trim().ifBlank { "cinta" }
 
 /** «Guardar en Descargas» y «Compartir» para un fichero ya generado. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExportButtons(context: Context, scope: kotlinx.coroutines.CoroutineScope, file: File, name: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FilledTonalButton(onClick = {
             scope.launch {
                 val where = withContext(Dispatchers.IO) { Exporter.saveToDownloads(context, file, name) }

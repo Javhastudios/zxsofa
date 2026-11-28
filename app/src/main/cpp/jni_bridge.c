@@ -5,6 +5,8 @@
 #include <string.h>
 
 #include "zxcore.h"
+#include "zxtools.h"
+#include <stdlib.h>
 
 #define TAG "ZXSofaCore"
 #define FN(name) Java_com_zxsofa_emu_NativeCore_##name
@@ -232,5 +234,64 @@ JNIEXPORT jboolean JNICALL FN(nativeInsert)(JNIEnv *env, jobject thiz, jstring p
    const char *p = (*env)->GetStringUTFChars(env, path, NULL);
    int ok = zx_insert(p, autoload == JNI_TRUE);
    (*env)->ReleaseStringUTFChars(env, path, p);
+   return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+/* ---- Herramientas de cinta ---- */
+
+JNIEXPORT jstring JNICALL FN(nativeToolScan)(JNIEnv *env, jobject thiz, jstring path, jstring wav, jint rate, jboolean invert)
+{
+   const char *p = (*env)->GetStringUTFChars(env, path, NULL);
+   const char *w = wav ? (*env)->GetStringUTFChars(env, wav, NULL) : NULL;
+   char *res = zx_tool_scan(p, w, rate, invert);
+   jstring out = res ? (*env)->NewStringUTF(env, res) : NULL;
+   zx_tool_free(res);
+   (*env)->ReleaseStringUTFChars(env, path, p);
+   if (w) (*env)->ReleaseStringUTFChars(env, wav, w);
+   return out;
+}
+
+JNIEXPORT jint JNICALL FN(nativeToolLostInTap)(JNIEnv *env, jobject thiz, jstring path)
+{
+   const char *p = (*env)->GetStringUTFChars(env, path, NULL);
+   int n = zx_tool_lost_in_tap(p);
+   (*env)->ReleaseStringUTFChars(env, path, p);
+   return n;
+}
+
+JNIEXPORT jboolean JNICALL FN(nativeToolConvert)(JNIEnv *env, jobject thiz, jstring in, jstring out, jstring fmt)
+{
+   const char *i = (*env)->GetStringUTFChars(env, in, NULL);
+   const char *o = (*env)->GetStringUTFChars(env, out, NULL);
+   const char *f = (*env)->GetStringUTFChars(env, fmt, NULL);
+   int ok = zx_tool_convert(i, o, f);
+   (*env)->ReleaseStringUTFChars(env, in, i);
+   (*env)->ReleaseStringUTFChars(env, out, o);
+   (*env)->ReleaseStringUTFChars(env, fmt, f);
+   return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL FN(nativeToolMerge)(JNIEnv *env, jobject thiz, jobjectArray paths, jstring out, jstring fmt)
+{
+   int n = (*env)->GetArrayLength(env, paths), k, ok;
+   const char **cp = calloc(n, sizeof *cp);
+   jstring *js = calloc(n, sizeof *js);
+   const char *o = (*env)->GetStringUTFChars(env, out, NULL);
+   const char *f = (*env)->GetStringUTFChars(env, fmt, NULL);
+   for (k = 0; k < n; k++)
+   {
+      js[k] = (jstring)(*env)->GetObjectArrayElement(env, paths, k);
+      cp[k] = (*env)->GetStringUTFChars(env, js[k], NULL);
+   }
+   ok = zx_tool_merge(cp, n, o, f);
+   for (k = 0; k < n; k++)
+   {
+      (*env)->ReleaseStringUTFChars(env, js[k], cp[k]);
+      (*env)->DeleteLocalRef(env, js[k]);
+   }
+   free(cp);
+   free(js);
+   (*env)->ReleaseStringUTFChars(env, out, o);
+   (*env)->ReleaseStringUTFChars(env, fmt, f);
    return ok ? JNI_TRUE : JNI_FALSE;
 }

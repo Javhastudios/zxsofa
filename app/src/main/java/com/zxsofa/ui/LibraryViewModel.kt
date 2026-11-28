@@ -24,6 +24,8 @@ sealed class Screen {
     data class Detail(val gameId: Long) : Screen()
     data class Edit(val gameId: Long) : Screen()
     data class CoverSearch(val gameId: Long) : Screen()
+    data class TapePlayer(val gameId: Long) : Screen()
+    data class TapeInfo(val gameId: Long) : Screen()
     data object Settings : Screen()
     data object WifiImport : Screen()
 }

@@ -3,6 +3,9 @@ package com.zxsofa.ui
 import com.zxsofa.data.TapeSplitter
 import com.zxsofa.data.Sides
 import androidx.compose.material.icons.filled.CallSplit
+import androidx.compose.material.icons.filled.Speaker
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.heightIn
@@ -191,6 +194,21 @@ private fun ActionButtons(vm: LibraryViewModel, game: Game, onDelete: () -> Unit
             Icon(if (game.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null)
             Spacer(Modifier.width(6.dp)); Text(if (game.favorite) "Favorito" else "Marcar favorito")
         }
+        // Herramientas de cinta
+        val hasTape = remember(game.allFiles) { tapeFiles(game).isNotEmpty() }
+        var exporting by remember { mutableStateOf(false) }
+        if (hasTape) {
+            OutlinedButton(onClick = { vm.navigate(Screen.TapePlayer(game.id)) }) {
+                Icon(Icons.Default.Speaker, null); Spacer(Modifier.width(6.dp)); Text("Tocar en un Spectrum real")
+            }
+            OutlinedButton(onClick = { vm.navigate(Screen.TapeInfo(game.id)) }) {
+                Icon(Icons.Default.Info, null); Spacer(Modifier.width(6.dp)); Text("Información de la cinta")
+            }
+            OutlinedButton(onClick = { exporting = true }) {
+                Icon(Icons.Default.IosShare, null); Spacer(Modifier.width(6.dp)); Text("Exportar")
+            }
+        }
+        if (exporting) ExportDialog(game) { exporting = false }
         // Recopilaciones: separar los programas solo si el usuario lo pide
         val programs by produceState(emptyList<TapeSplitter.Program>(), game.allFiles) {
             value = withContext(Dispatchers.IO) { TapeSplitter.programs(game.allFiles) }

@@ -60,4 +60,10 @@ object NativeCore {
     external fun nativePokClear()
     external fun nativePokList(): String
     external fun nativePokSet(index: Int, active: Boolean, value: Int): Boolean
+
+    // Herramientas de cinta (no necesitan el emulador cargado)
+    external fun nativeToolScan(path: String, wavPath: String?, rate: Int, invert: Boolean): String?
+    external fun nativeToolLostInTap(path: String): Int
+    external fun nativeToolConvert(input: String, output: String, format: String): Boolean
+    external fun nativeToolMerge(inputs: Array<String>, output: String, format: String): Boolean
 }

@@ -50,7 +50,7 @@ object TapeTools {
     }
 
     private val lock = Any()
-    private const val GUARD_VERSION = 3
+    private const val GUARD_VERSION = 4
 
     // Las cintas que han tumbado el proceso de herramientas se apuntan y no se vuelven a tocar
     private var prefs: android.content.SharedPreferences? = null

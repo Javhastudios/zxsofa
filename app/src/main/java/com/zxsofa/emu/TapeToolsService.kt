@@ -8,7 +8,7 @@ import android.os.IBinder
 class TapeToolsService : Service() {
     private val binder = object : ITapeTools.Stub() {
         override fun scan(path: String, wavPath: String?, rate: Int, invert: Boolean): String? =
-            NativeCore.nativeToolScan(path, wavPath, rate, invert)
+            NativeCore.nativeToolScan(path, wavPath, rate, invert)?.let { String(it, Charsets.ISO_8859_1) }
 
         override fun lostInTap(path: String): Int = NativeCore.nativeToolLostInTap(path)
 

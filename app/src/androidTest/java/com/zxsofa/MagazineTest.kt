@@ -43,6 +43,11 @@ class MagazineTest {
     fun cintaDeRevista() {
         val app = inst.targetContext.applicationContext as ZXSofaApp
         val bytes = inst.context.assets.open("MicroHobby 99.tap").readBytes()
+        // Textos en Latin-1 (la «ñ» de España): antes cerraban el lector de cintas
+        val latin = File(inst.targetContext.cacheDir, "pack.tzx").apply { writeBytes(inst.context.assets.open("Pack de prueba.tzx").readBytes()) }
+        val rep = com.zxsofa.emu.TapeTools.scan(latin.absolutePath)
+        Log.i("ZXSofaTest", "Cinta con ñ: ${rep?.info} programas=${rep?.programs}")
+        assertTrue(rep?.info?.any { it.second.contains("España") } == true)
         // Una cinta vacía (antes tumbaba la app al leer su contenido)
         runBlocking {
             val empty = inst.context.assets.open("MicroHobby 98.tzx").readBytes()

@@ -239,12 +239,20 @@ JNIEXPORT jboolean JNICALL FN(nativeInsert)(JNIEnv *env, jobject thiz, jstring p
 
 /* ---- Herramientas de cinta ---- */
 
-JNIEXPORT jstring JNICALL FN(nativeToolScan)(JNIEnv *env, jobject thiz, jstring path, jstring wav, jint rate, jboolean invert)
+/* Devuelve bytes, no un String: los textos de las cintas vienen en Latin-1 (p. ej. la «ñ»
+   de «Fabricado en España») y NewStringUTF aborta con cualquier byte que no sea UTF-8 válido. */
+JNIEXPORT jbyteArray JNICALL FN(nativeToolScan)(JNIEnv *env, jobject thiz, jstring path, jstring wav, jint rate, jboolean invert)
 {
    const char *p = (*env)->GetStringUTFChars(env, path, NULL);
    const char *w = wav ? (*env)->GetStringUTFChars(env, wav, NULL) : NULL;
    char *res = zx_tool_scan(p, w, rate, invert);
-   jstring out = res ? (*env)->NewStringUTF(env, res) : NULL;
+   jbyteArray out = NULL;
+   if (res)
+   {
+      jsize n = (jsize)strlen(res);
+      out = (*env)->NewByteArray(env, n);
+      if (out) (*env)->SetByteArrayRegion(env, out, 0, n, (const jbyte *)res);
+   }
    zx_tool_free(res);
    (*env)->ReleaseStringUTFChars(env, path, p);
    if (w) (*env)->ReleaseStringUTFChars(env, wav, w);

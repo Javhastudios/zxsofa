@@ -55,16 +55,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun CoverSearchScreen(vm: LibraryViewModel, gameId: Long) {
+fun CoverSearchScreen(vm: LibraryViewModel, gameId: Long, item: Int = -1) {
     val all by vm.games.collectAsState()
     val game = all.firstOrNull { it.id == gameId }
-    if (game == null) {
+    // item >= 0: carátula de uno de los juegos de la cinta, no la del propio juego
+    val tapeItem = if (item >= 0) game?.contents?.getOrNull(item) else null
+    if (game == null || (item >= 0 && tapeItem == null)) {
         LaunchedEffect(Unit) { vm.back() }
         return
     }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
-    var query by remember { mutableStateOf(game.title) }
+    var query by remember { mutableStateOf(tapeItem?.name ?: game.title) }
     var loading by remember { mutableStateOf(false) }
     var results by remember { mutableStateOf<List<CoverCandidate>>(emptyList()) }
     var searched by remember { mutableStateOf(false) }
@@ -72,7 +74,7 @@ fun CoverSearchScreen(vm: LibraryViewModel, gameId: Long) {
 
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            vm.setCoverFromUri(game, uri)
+            if (tapeItem != null) vm.setItemCoverFromUri(game, item, uri) else vm.setCoverFromUri(game, uri)
             vm.back()
         }
     }
@@ -102,7 +104,7 @@ fun CoverSearchScreen(vm: LibraryViewModel, gameId: Long) {
     LaunchedEffect(gameId) { search() }
 
     Column(Modifier.fillMaxSize()) {
-        AppHeader("Buscar portada") {
+        AppHeader(if (tapeItem != null) "Carátula de ${tapeItem.name}" else "Buscar portada") {
             IconButton(onClick = { vm.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") }
         }
         Row(
@@ -146,23 +148,33 @@ fun CoverSearchScreen(vm: LibraryViewModel, gameId: Long) {
         }
     }
 
+    fun apply(c: CoverCandidate, withMetadata: Boolean) {
+        if (tapeItem != null) vm.applyItemCandidate(game, item, c, withMetadata) { vm.back() }
+        else vm.applyCandidate(game, c, withMetadata) { vm.back() }
+    }
+
     chosen?.let { c ->
         if (c.entry != null) {
             AlertDialog(
                 onDismissRequest = { chosen = null },
                 title = { Text(c.title) },
-                text = { Text("¿Copiar también los datos de ZXDB (título, año, compañía, género y pantalla de carga)?") },
+                text = {
+                    Text(
+                        if (tapeItem != null) "¿Copiar también el nombre, el año y la compañía de ZXDB?"
+                        else "¿Copiar también los datos de ZXDB (título, año, compañía, género y pantalla de carga)?"
+                    )
+                },
                 confirmButton = {
-                    TextButton(onClick = { chosen = null; vm.applyCandidate(game, c, true) { vm.back() } }) { Text("Portada y datos") }
+                    TextButton(onClick = { chosen = null; apply(c, true) }) { Text("Portada y datos") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { chosen = null; vm.applyCandidate(game, c, false) { vm.back() } }) { Text("Solo portada") }
+                    TextButton(onClick = { chosen = null; apply(c, false) }) { Text("Solo portada") }
                 },
             )
         } else {
             LaunchedEffect(c) {
                 chosen = null
-                vm.applyCandidate(game, c, false) { vm.back() }
+                apply(c, false)
             }
         }
     }

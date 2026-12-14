@@ -23,7 +23,8 @@ sealed class Screen {
     data object Catalog : Screen()
     data class Detail(val gameId: Long) : Screen()
     data class Edit(val gameId: Long) : Screen()
-    data class CoverSearch(val gameId: Long) : Screen()
+    /** [item] >= 0: carátula de un juego de la cinta (revistas y recopilaciones). */
+    data class CoverSearch(val gameId: Long, val item: Int = -1) : Screen()
     data class TapePlayer(val gameId: Long) : Screen()
     data class TapeInfo(val gameId: Long) : Screen()
     data object Settings : Screen()
@@ -336,6 +337,25 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     fun setCoverFromUri(game: Game, uri: Uri) = viewModelScope.launch {
         repo.setCoverFromUri(game, uri)
         _messages.tryEmit("Portada actualizada")
+    }
+
+    fun applyItemCandidate(game: Game, index: Int, c: com.zxsofa.net.CoverCandidate, withMetadata: Boolean, done: () -> Unit) =
+        viewModelScope.launch {
+            busy = true
+            try {
+                repo.applyItemCandidate(game, index, c, withMetadata)
+                _messages.tryEmit("Carátula actualizada")
+            } catch (e: Exception) {
+                _messages.tryEmit("No se pudo descargar la carátula")
+            } finally {
+                busy = false
+            }
+            done()
+        }
+
+    fun setItemCoverFromUri(game: Game, index: Int, uri: Uri) = viewModelScope.launch {
+        repo.setItemCoverFromUri(game, index, uri)
+        _messages.tryEmit("Carátula actualizada")
     }
 
     fun message(text: String) { _messages.tryEmit(text) }

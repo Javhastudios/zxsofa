@@ -564,6 +564,48 @@ class GameRepository(private val context: Context) {
         g
     }
 
+    /** Guarda [raw] como carátula de un juego de la cinta (recortándola si es un inlay desplegado). */
+    private suspend fun storeItemCover(raw: File): String? {
+        if (!com.zxsofa.net.CoverCrop.isWide(raw)) return raw.absolutePath
+        val cut = File(contentsDir, raw.nameWithoutExtension + "_c.img")
+        val ok = withContext(Dispatchers.Default) { com.zxsofa.net.CoverCrop.crop(raw, com.zxsofa.net.CoverCrop.guess(raw), cut) }
+        raw.delete()
+        return if (ok) cut.absolutePath else null
+    }
+
+    private suspend fun replaceItem(game: Game, index: Int, change: (TapeItem) -> TapeItem): Game {
+        val cur = db.get(game.id) ?: game
+        if (index !in cur.contents.indices) return cur
+        val old = cur.contents[index]
+        val new = change(old)
+        if (old.cover != null && old.cover != new.cover) File(old.cover).delete()
+        val g = cur.copy(contents = cur.contents.toMutableList().also { it[index] = new })
+        db.update(g)
+        _games.value = db.all()
+        return g
+    }
+
+    /** Carátula elegida en «Buscar portada» para un juego de la cinta (con sus datos si se piden). */
+    suspend fun applyItemCandidate(game: Game, index: Int, c: com.zxsofa.net.CoverCandidate, withMetadata: Boolean): Game =
+        withContext(Dispatchers.IO) {
+            val raw = File(contentsDir, "${game.id}_${index}_${System.currentTimeMillis()}.img")
+            if (!finder.download(c.coverUrls, raw)) error("descarga")
+            val cover = storeItemCover(raw) ?: error("recorte")
+            val e = c.entry
+            replaceItem(game, index) {
+                if (withMetadata && e != null) it.copy(cover = cover, name = e.title, year = e.year, publisher = e.publisher, zxdbId = e.id)
+                else it.copy(cover = cover)
+            }
+        }
+
+    /** Imagen propia como carátula de un juego de la cinta. */
+    suspend fun setItemCoverFromUri(game: Game, index: Int, uri: Uri): Game = withContext(Dispatchers.IO) {
+        val raw = File(contentsDir, "${game.id}_${index}_${System.currentTimeMillis()}.img")
+        context.contentResolver.openInputStream(uri)?.use { input -> raw.outputStream().use { input.copyTo(it) } }
+            ?: return@withContext game
+        replaceItem(game, index) { it.copy(cover = raw.absolutePath) }
+    }
+
     /** Cambia el distintivo de revista (null = automático, "" = ninguno). */
     suspend fun setMagazine(game: Game, value: String?) = withContext(Dispatchers.IO) {
         db.get(game.id)?.let { db.update(it.copy(magazine = value)) }

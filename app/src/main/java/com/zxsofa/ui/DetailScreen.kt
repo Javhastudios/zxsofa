@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.layout.size
@@ -455,7 +456,12 @@ private fun TapeContents(vm: LibraryViewModel, game: Game, onPlayItem: (Game, co
     val multi = game.allFiles.size > 1
     game.contents.forEachIndexed { i, item ->
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            GameCover(item.name, item.cover, Modifier.width(46.dp).height(58.dp).clip(RoundedCornerShape(6.dp)))
+            // Tocar la carátula: buscar otra o poner una imagen propia
+            GameCover(
+                item.name, item.cover,
+                Modifier.width(46.dp).height(58.dp).clip(RoundedCornerShape(6.dp))
+                    .clickable { vm.navigate(Screen.CoverSearch(game.id, i)) },
+            )
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(item.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -487,6 +493,10 @@ private fun TapeContents(vm: LibraryViewModel, game: Game, onPlayItem: (Game, co
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Nombre") }, modifier = Modifier.fillMaxWidth().tvEscape())
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = { editing = null; vm.navigate(Screen.CoverSearch(game.id, i)) }) {
+                        Icon(Icons.Default.ImageSearch, null); Spacer(Modifier.width(6.dp)); Text("Cambiar carátula")
+                    }
                 }
             },
             confirmButton = {

@@ -132,7 +132,7 @@ private fun MainContent(vm: LibraryViewModel, onPlay: (Game, Boolean) -> Unit, o
                 )
                 is Screen.Detail -> DetailScreen(vm, s.gameId, onPlay = onPlay, onPlayItem = onPlayItem)
                 is Screen.Edit -> EditScreen(vm, s.gameId)
-                is Screen.CoverSearch -> CoverSearchScreen(vm, s.gameId)
+                is Screen.CoverSearch -> CoverSearchScreen(vm, s.gameId, s.item)
                 is Screen.TapePlayer -> TapePlayerScreen(vm, s.gameId)
                 is Screen.TapeInfo -> TapeInfoScreen(vm, s.gameId)
                 Screen.Settings -> SettingsScreen(vm)

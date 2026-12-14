@@ -50,62 +50,81 @@ object TapeTools {
     }
 
     private val lock = Any()
-    private const val GUARD_VERSION = 2
+    private const val GUARD_VERSION = 3
 
-    // Protección: si una cinta tumba la app al leerla, en el siguiente arranque se apunta
-    // como dañada y no se vuelve a tocar (en vez de cerrarse la app una y otra vez).
-    private var guardFile: File? = null
+    // Las cintas que han tumbado el proceso de herramientas se apuntan y no se vuelven a tocar
     private var prefs: android.content.SharedPreferences? = null
+    private var appContext: android.content.Context? = null
     private val badTapes = mutableSetOf<String>()
 
-    /** Llamar al arrancar la app. Devuelve la cinta que provocó un cierre la última vez, si la hubo. */
-    fun init(context: android.content.Context): String? {
+    @Volatile private var remote: ITapeTools? = null
+    private var bindLatch: java.util.concurrent.CountDownLatch? = null
+    private val connection = object : android.content.ServiceConnection {
+        override fun onServiceConnected(name: android.content.ComponentName?, service: android.os.IBinder?) {
+            remote = ITapeTools.Stub.asInterface(service)
+            bindLatch?.countDown()
+        }
+        override fun onServiceDisconnected(name: android.content.ComponentName?) { remote = null }
+        override fun onBindingDied(name: android.content.ComponentName?) {
+            remote = null
+            try { appContext?.unbindService(this) } catch (_: Exception) {}
+        }
+    }
+
+    /** Llamar al arrancar la app. */
+    fun init(context: android.content.Context) {
+        appContext = context.applicationContext
         val p = context.getSharedPreferences("tape_tools", android.content.Context.MODE_PRIVATE)
         prefs = p
-        // Al corregir un fallo se sube GUARD_VERSION y las cintas apartadas se vuelven a probar
         if (p.getInt("ver", 0) < GUARD_VERSION) p.edit().remove("bad").putInt("ver", GUARD_VERSION).apply()
         badTapes += p.getStringSet("bad", emptySet()).orEmpty()
-        val g = File(context.filesDir, "tape_scan.lock")
-        guardFile = g
-        if (!g.exists()) return null
-        val culprit = g.readText().trim()
-        g.delete()
-        if (culprit.isNotBlank()) {
-            badTapes += culprit
-            p.edit().putStringSet("bad", badTapes.toSet()).apply()
-        }
-        return culprit.ifBlank { null }
     }
 
     fun isBad(path: String) = path in badTapes
 
-    private inline fun <T> guarded(path: String, block: () -> T): T? {
-        if (path in badTapes) return null
-        val g = guardFile
-        try { g?.writeText(path) } catch (_: Exception) {}
+    /** Conecta con el proceso de herramientas (no llamar desde el hilo principal). */
+    private fun service(): ITapeTools? {
+        remote?.let { if (it.asBinder().isBinderAlive) return it }
+        val ctx = appContext ?: return null
+        val latch = java.util.concurrent.CountDownLatch(1)
+        bindLatch = latch
+        try { ctx.unbindService(connection) } catch (_: Exception) {}
+        remote = null
+        val ok = ctx.bindService(android.content.Intent(ctx, TapeToolsService::class.java), connection, android.content.Context.BIND_AUTO_CREATE)
+        if (!ok) return null
+        latch.await(8, java.util.concurrent.TimeUnit.SECONDS)
+        return remote
+    }
+
+    /** Ejecuta en el proceso aparte; si se cae con esta cinta, la apunta como dañada. */
+    private fun <T> remoteCall(paths: List<String>, call: (ITapeTools) -> T): T? = synchronized(lock) {
+        if (paths.any { it in badTapes }) return null
+        val s = service() ?: return null
         try {
-            return block()
-        } finally {
-            try { g?.delete() } catch (_: Exception) {}
+            call(s)
+        } catch (e: android.os.DeadObjectException) {
+            android.util.Log.w("ZXSofa", "Las herramientas de cinta se cerraron con: $paths")
+            remote = null
+            badTapes += paths
+            prefs?.edit()?.putStringSet("bad", badTapes.toSet())?.apply()
+            null
+        } catch (e: Exception) {
+            android.util.Log.w("ZXSofa", "Herramientas de cinta", e)
+            null
         }
     }
 
     /** Analiza la cinta y, si se pide, escribe su audio en [wav]. */
-    fun scan(path: String, wav: File? = null, rate: Int = 44100, invert: Boolean = false): Report? = synchronized(lock) {
-        val text = guarded(path) { NativeCore.nativeToolScan(path, wav?.absolutePath, rate, invert) } ?: return null
-        parse(text)
-    }
+    fun scan(path: String, wav: File? = null, rate: Int = 44100, invert: Boolean = false): Report? =
+        remoteCall(listOf(path)) { it.scan(path, wav?.absolutePath, rate, invert) }?.let { parse(it) }
 
-    fun lostInTap(path: String): Int = synchronized(lock) { guarded(path) { NativeCore.nativeToolLostInTap(path) } ?: -1 }
+    fun lostInTap(path: String): Int = remoteCall(listOf(path)) { it.lostInTap(path) } ?: -1
 
-    fun convert(input: String, output: File, format: String): Boolean = synchronized(lock) {
-        guarded(input) { NativeCore.nativeToolConvert(input, output.absolutePath, format) } ?: false
-    }
+    fun convert(input: String, output: File, format: String): Boolean =
+        remoteCall(listOf(input)) { it.convert(input, output.absolutePath, format) } ?: false
 
-    fun merge(inputs: List<String>, output: File, format: String): Boolean = synchronized(lock) {
-        if (inputs.any { it in badTapes }) return false
-        guarded(inputs.joinToString("\n")) { NativeCore.nativeToolMerge(inputs.toTypedArray(), output.absolutePath, format) } ?: false
-    }
+    fun merge(inputs: List<String>, output: File, format: String): Boolean =
+        remoteCall(inputs) { it.merge(inputs.toTypedArray(), output.absolutePath, format) } ?: false
 
     /** Versión del formato TZX ("1.20"), o null. */
     fun tzxVersion(path: String): String? = try {

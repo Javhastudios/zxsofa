@@ -387,13 +387,14 @@ fun ExportDialog(game: Game, onDismiss: () -> Unit) {
     var note by remember { mutableStateOf<String?>(null) }
     val base = safeFileName(game.title)
 
-    fun run(name: String, job: (File) -> Boolean, warn: String? = null) {
+    fun run(name: String, job: (File) -> Boolean, warn: (() -> String?)? = null) {
         working = true
         scope.launch {
             val out = File(Exporter.workDir(context), name)
-            val ok = withContext(Dispatchers.IO) { out.delete(); job(out) && out.length() > 0 }
+            var w: String? = null
+            val ok = withContext(Dispatchers.IO) { out.delete(); w = warn?.invoke(); job(out) && out.length() > 0 }
             working = false
-            if (ok) { result = out; note = warn } else Toast.makeText(context, "No se ha podido generar el archivo", Toast.LENGTH_LONG).show()
+            if (ok) { result = out; note = w } else Toast.makeText(context, "No se ha podido generar el archivo", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -422,9 +423,10 @@ fun ExportDialog(game: Game, onDismiss: () -> Unit) {
                             val label = if (files.size > 1) " (${sideLabel(game, f)})" else ""
                             val suffix = if (files.size > 1) " - " + safeFileName(sideLabel(game, f)) else ""
                             if (!f.lowercase().endsWith(".tap")) OutlinedButton(onClick = {
-                                val lost = TapeTools.lostInTap(f)
-                                run("$base$suffix.tap", { TapeTools.convert(f, it, "tap") },
-                                    if (lost > 0) "Aviso: $lost bloques con carga especial no caben en un TAP; puede que no cargue. Mejor usa el TZX." else null)
+                                run("$base$suffix.tap", { TapeTools.convert(f, it, "tap") }, {
+                                    val lost = TapeTools.lostInTap(f)
+                                    if (lost > 0) "Aviso: $lost bloques con carga especial no caben en un TAP; puede que no cargue. Mejor usa el TZX." else null
+                                })
                             }, Modifier.fillMaxWidth()) { Text("Guardar como TAP$label") }
                             if (!f.lowercase().endsWith(".tzx")) OutlinedButton(onClick = {
                                 run("$base$suffix.tzx", { TapeTools.convert(f, it, "tzx") })
@@ -435,9 +437,10 @@ fun ExportDialog(game: Game, onDismiss: () -> Unit) {
                                 Text("Unir las ${files.size} caras en un TZX")
                             }
                             OutlinedButton(onClick = {
-                                val lost = files.sumOf { TapeTools.lostInTap(it).coerceAtLeast(0) }
-                                run("$base.tap", { TapeTools.merge(files, it, "tap") },
-                                    if (lost > 0) "Aviso: $lost bloques con carga especial no caben en un TAP; puede que no cargue. Mejor usa el TZX." else null)
+                                run("$base.tap", { TapeTools.merge(files, it, "tap") }, {
+                                    val lost = files.sumOf { TapeTools.lostInTap(it).coerceAtLeast(0) }
+                                    if (lost > 0) "Aviso: $lost bloques con carga especial no caben en un TAP; puede que no cargue. Mejor usa el TZX." else null
+                                })
                             }, Modifier.fillMaxWidth()) { Text("Unir las ${files.size} caras en un TAP") }
                         }
                         files.forEach { f ->

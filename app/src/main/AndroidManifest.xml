@@ -53,5 +53,9 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+        <service
+            android:name=".emu.TapeToolsService"
+            android:exported="false"
+            android:process=":cintas" />
 </application>
 </manifest>

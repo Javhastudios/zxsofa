@@ -43,9 +43,18 @@ class MagazineTest {
     fun cintaDeRevista() {
         val app = inst.targetContext.applicationContext as ZXSofaApp
         val bytes = inst.context.assets.open("MicroHobby 99.tap").readBytes()
+        // Una cinta vacía (antes tumbaba la app al leer su contenido)
+        runBlocking {
+            val empty = inst.context.assets.open("MicroHobby 98.tzx").readBytes()
+            app.repository.importBytes("MicroHobby 98.tzx", empty); app.repository.refresh()
+            app.repository.games.value.firstOrNull { it.title.startsWith("MicroHobby 98") }?.let {
+                val g = app.repository.buildContents(it)
+                Log.i("ZXSofaTest", "Cinta vacía: contenido=${g.contents.size} (sin cerrarse)")
+            }
+        }
         val game = runBlocking {
             app.repository.importBytes("MicroHobby 99.tap", bytes); app.repository.refresh()
-            val g = app.repository.games.value.first { it.title.startsWith("MicroHobby") }
+            val g = app.repository.games.value.first { it.title.startsWith("MicroHobby 99") }
             app.repository.buildContents(g)
         }
         Log.i("ZXSofaTest", "Distintivo=${game.magazineBadge} contenido=${game.contents.map { "${it.name} (${it.year}) bloque ${it.block} portada=${it.cover?.let { File(it).exists() }}" }}")
@@ -60,7 +69,7 @@ class MagazineTest {
             shot("GRID2")
             compose.mainClock.advanceTimeBy(5000); Thread.sleep(1500)
             shot("GRID3")
-            compose.onNodeWithText("MicroHobby 99").performClick()
+            compose.onNodeWithText("MicroHobby 99", substring = true).performClick()
             Thread.sleep(1500)
             compose.onNodeWithText("Contenido de la cinta").performScrollTo()
             Thread.sleep(800)

@@ -229,6 +229,14 @@ char *zx_tool_scan(const char *path, const char *wav_path, int rate, int invert)
 
    for (b = libspectrum_tape_iterator_init(&it, tape); b; b = libspectrum_tape_iterator_next(&it))
       nblocks++;
+   /* Cinta vacía: libspectrum aborta si se le piden flancos */
+   if (nblocks == 0)
+   {
+      if (w.f) { wav_header(w.f, rate, 0); fclose(w.f); }
+      libspectrum_tape_free(tape);
+      sb_printf(&out, "T\t0\t0\t%d\n", rate);
+      return out.s;
+   }
    block_t = calloc(nblocks + 1, sizeof *block_t);
    block_start = calloc(nblocks + 1, sizeof *block_start);
 

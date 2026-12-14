@@ -90,7 +90,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun buildContentsNow(game: Game) {
         contentsBusy = contentsBusy + game.id
-        try { repo.buildContents(game) } catch (e: Exception) { }
+        try { repo.buildContents(game) } catch (e: Throwable) { android.util.Log.w("ZXSofa", "Contenido de la cinta", e) }
         contentsBusy = contentsBusy - game.id
     }
 

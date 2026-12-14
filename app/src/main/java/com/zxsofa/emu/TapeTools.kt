@@ -51,20 +51,57 @@ object TapeTools {
 
     private val lock = Any()
 
+    // Protección: si una cinta tumba la app al leerla, en el siguiente arranque se apunta
+    // como dañada y no se vuelve a tocar (en vez de cerrarse la app una y otra vez).
+    private var guardFile: File? = null
+    private var prefs: android.content.SharedPreferences? = null
+    private val badTapes = mutableSetOf<String>()
+
+    /** Llamar al arrancar la app. Devuelve la cinta que provocó un cierre la última vez, si la hubo. */
+    fun init(context: android.content.Context): String? {
+        val p = context.getSharedPreferences("tape_tools", android.content.Context.MODE_PRIVATE)
+        prefs = p
+        badTapes += p.getStringSet("bad", emptySet()).orEmpty()
+        val g = File(context.filesDir, "tape_scan.lock")
+        guardFile = g
+        if (!g.exists()) return null
+        val culprit = g.readText().trim()
+        g.delete()
+        if (culprit.isNotBlank()) {
+            badTapes += culprit
+            p.edit().putStringSet("bad", badTapes.toSet()).apply()
+        }
+        return culprit.ifBlank { null }
+    }
+
+    fun isBad(path: String) = path in badTapes
+
+    private inline fun <T> guarded(path: String, block: () -> T): T? {
+        if (path in badTapes) return null
+        val g = guardFile
+        try { g?.writeText(path) } catch (_: Exception) {}
+        try {
+            return block()
+        } finally {
+            try { g?.delete() } catch (_: Exception) {}
+        }
+    }
+
     /** Analiza la cinta y, si se pide, escribe su audio en [wav]. */
     fun scan(path: String, wav: File? = null, rate: Int = 44100, invert: Boolean = false): Report? = synchronized(lock) {
-        val text = NativeCore.nativeToolScan(path, wav?.absolutePath, rate, invert) ?: return null
+        val text = guarded(path) { NativeCore.nativeToolScan(path, wav?.absolutePath, rate, invert) } ?: return null
         parse(text)
     }
 
-    fun lostInTap(path: String): Int = synchronized(lock) { NativeCore.nativeToolLostInTap(path) }
+    fun lostInTap(path: String): Int = synchronized(lock) { guarded(path) { NativeCore.nativeToolLostInTap(path) } ?: -1 }
 
     fun convert(input: String, output: File, format: String): Boolean = synchronized(lock) {
-        NativeCore.nativeToolConvert(input, output.absolutePath, format)
+        guarded(input) { NativeCore.nativeToolConvert(input, output.absolutePath, format) } ?: false
     }
 
     fun merge(inputs: List<String>, output: File, format: String): Boolean = synchronized(lock) {
-        NativeCore.nativeToolMerge(inputs.toTypedArray(), output.absolutePath, format)
+        if (inputs.any { it in badTapes }) return false
+        guarded(inputs.joinToString("\n")) { NativeCore.nativeToolMerge(inputs.toTypedArray(), output.absolutePath, format) } ?: false
     }
 
     /** Versión del formato TZX ("1.20"), o null. */

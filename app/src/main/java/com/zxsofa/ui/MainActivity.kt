@@ -11,6 +11,13 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -59,6 +66,41 @@ private fun MainContent(vm: LibraryViewModel, onPlay: (Game, Boolean) -> Unit, o
 
     LaunchedEffect(Unit) {
         vm.messages.collect { snackbar.showSnackbar(it) }
+    }
+
+    // Si la última vez la app se cerró por un error, se cuenta y se puede enviar
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val app = context.applicationContext as com.zxsofa.ZXSofaApp
+    var crash by remember { mutableStateOf(app.lastCrash) }
+    crash?.let { text ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { crash = null; app.lastCrash = null },
+            title = { androidx.compose.material3.Text("La app se cerró la última vez") },
+            text = {
+                androidx.compose.foundation.layout.Column(
+                    androidx.compose.ui.Modifier.heightIn(max = 360.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())
+                ) {
+                    androidx.compose.material3.Text(
+                        "Pulsa «Compartir» y envíame este texto para que pueda arreglarlo.",
+                        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                    )
+                    androidx.compose.material3.Text(
+                        text, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 11.sp,
+                        modifier = androidx.compose.ui.Modifier.padding(top = 8.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.Button(onClick = {
+                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(android.content.Intent.EXTRA_TEXT, text)
+                    runCatching { context.startActivity(android.content.Intent.createChooser(send, "Enviar el error")) }
+                }) { androidx.compose.material3.Text("Compartir") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { crash = null; app.lastCrash = null }) { androidx.compose.material3.Text("Cerrar") }
+            },
+        )
     }
 
     val pickGames = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->

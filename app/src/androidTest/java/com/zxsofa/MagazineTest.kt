@@ -74,6 +74,20 @@ class MagazineTest {
             compose.onNodeWithText("Contenido de la cinta").performScrollTo()
             Thread.sleep(800)
             shot("DETAIL")
+            // Cambiar la carátula de Atic Atac (tercer juego) desde el lápiz
+            val before = app.repository.games.value.first { it.id == game.id }.contents[2].cover
+            compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Corregir"))[2].performScrollTo().performClick()
+            Thread.sleep(800)
+            compose.onNodeWithText("Cambiar carátula").performClick()
+            compose.waitUntil(30000) { compose.onAllNodes(hasText("ZXDB", substring = true)).fetchSemanticsNodes().size > 1 }
+            Thread.sleep(2000)
+            shot("COVERSEARCH")
+            compose.onAllNodes(hasText("ZXDB", substring = true))[1].performClick()
+            Thread.sleep(800)
+            compose.onNodeWithText("Solo portada").performClick()
+            compose.waitUntil(20000) { app.repository.games.value.first { it.id == game.id }.contents[2].cover != before }
+            Log.i("ZXSofaTest", "Carátula del juego de la cinta cambiada: ${app.repository.games.value.first { it.id == game.id }.contents[2].cover}")
+            Thread.sleep(1500)
             // [0] es el Jugar de la ficha; [2] es JETPAC, el segundo de la cinta (borde verde)
             compose.onAllNodesWithText("Jugar")[2].performScrollTo().performClick()
             Thread.sleep(15000)

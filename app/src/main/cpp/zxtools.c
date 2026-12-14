@@ -73,6 +73,32 @@ static int write_file(const char *path, const void *data, size_t len)
    return fclose(f) == 0 && ok;
 }
 
+/*
+ * El manejador de errores por defecto de libspectrum aborta el proceso ante un error
+ * «lógico» (p. ej. al preguntar la posición de una cinta que ya terminó). Para las
+ * herramientas usamos uno que solo lo apunta: un error no debe cerrar la app.
+ */
+static libspectrum_error tools_error(libspectrum_error error, const char *format, va_list ap)
+{
+   fprintf(stderr, "libspectrum (herramientas): ");
+   vfprintf(stderr, format, ap);
+   fprintf(stderr, "\n");
+   return LIBSPECTRUM_ERROR_NONE;
+}
+
+static libspectrum_error_function_t saved_error;
+
+static void tools_begin(void)
+{
+   saved_error = libspectrum_error_function;
+   libspectrum_error_function = tools_error;
+}
+
+static void tools_end(void)
+{
+   libspectrum_error_function = saved_error;
+}
+
 static libspectrum_tape *open_tape(const char *path)
 {
    size_t len = 0;
@@ -199,7 +225,7 @@ static void wav_header(FILE *f, int rate, unsigned long long samples)
  *   S <muestra> <48>                       la cinta pide parar (multicarga)
  *   T <tstates> <muestras> <frecuencia>
  */
-char *zx_tool_scan(const char *path, const char *wav_path, int rate, int invert)
+static char *zx_tool_scan_impl(const char *path, const char *wav_path, int rate, int invert)
 {
    static const char *info_names[] = {
       "title", "publisher", "author", "year", "language", "type", "price", "loader", "origin"
@@ -360,7 +386,7 @@ static libspectrum_id_t out_type(const char *fmt)
 }
 
 /* Cuántos bloques con señal se perderían al guardar como .tap */
-int zx_tool_lost_in_tap(const char *path)
+static int zx_tool_lost_in_tap_impl(const char *path)
 {
    libspectrum_tape *tape = open_tape(path);
    libspectrum_tape_iterator it;
@@ -374,7 +400,7 @@ int zx_tool_lost_in_tap(const char *path)
 }
 
 /* Convierte cualquier cinta a .tap o .tzx. 1 = bien. */
-int zx_tool_convert(const char *in, const char *out, const char *fmt)
+static int zx_tool_convert_impl(const char *in, const char *out, const char *fmt)
 {
    libspectrum_tape *tape = open_tape(in);
    libspectrum_byte *buf = NULL;
@@ -389,7 +415,7 @@ int zx_tool_convert(const char *in, const char *out, const char *fmt)
 }
 
 /* Une varias cintas (en orden) en una sola, .tap o .tzx. 1 = bien. */
-int zx_tool_merge(const char **paths, int count, const char *out, const char *fmt)
+static int zx_tool_merge_impl(const char **paths, int count, const char *out, const char *fmt)
 {
    unsigned char *all = NULL;
    size_t all_len = 0;
@@ -431,4 +457,40 @@ int zx_tool_merge(const char **paths, int count, const char *out, const char *fm
 
    free(all);
    return ok;
+}
+
+char *zx_tool_scan(const char *path, const char *wav_path, int rate, int invert)
+{
+   char * r;
+   tools_begin();
+   r = zx_tool_scan_impl(path, wav_path, rate, invert);
+   tools_end();
+   return r;
+}
+
+int zx_tool_lost_in_tap(const char *path)
+{
+   int r;
+   tools_begin();
+   r = zx_tool_lost_in_tap_impl(path);
+   tools_end();
+   return r;
+}
+
+int zx_tool_convert(const char *in, const char *out, const char *fmt)
+{
+   int r;
+   tools_begin();
+   r = zx_tool_convert_impl(in, out, fmt);
+   tools_end();
+   return r;
+}
+
+int zx_tool_merge(const char **paths, int count, const char *out, const char *fmt)
+{
+   int r;
+   tools_begin();
+   r = zx_tool_merge_impl(paths, count, out, fmt);
+   tools_end();
+   return r;
 }

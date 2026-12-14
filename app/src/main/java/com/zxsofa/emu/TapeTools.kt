@@ -50,6 +50,7 @@ object TapeTools {
     }
 
     private val lock = Any()
+    private const val GUARD_VERSION = 2
 
     // Protección: si una cinta tumba la app al leerla, en el siguiente arranque se apunta
     // como dañada y no se vuelve a tocar (en vez de cerrarse la app una y otra vez).
@@ -61,6 +62,8 @@ object TapeTools {
     fun init(context: android.content.Context): String? {
         val p = context.getSharedPreferences("tape_tools", android.content.Context.MODE_PRIVATE)
         prefs = p
+        // Al corregir un fallo se sube GUARD_VERSION y las cintas apartadas se vuelven a probar
+        if (p.getInt("ver", 0) < GUARD_VERSION) p.edit().remove("bad").putInt("ver", GUARD_VERSION).apply()
         badTapes += p.getStringSet("bad", emptySet()).orEmpty()
         val g = File(context.filesDir, "tape_scan.lock")
         guardFile = g

@@ -171,3 +171,83 @@ fun AppHeader(title: String, modifier: Modifier = Modifier, actions: @Composable
         actions()
     }
 }
+
+/** Portadas animadas en revistas y recopilaciones (Ajustes). */
+val animatedCoversPref = androidx.compose.runtime.mutableStateOf(true)
+
+/**
+ * Portada de un juego. En las cintas de revista y recopilaciones va pasando, con un
+ * fundido, de la portada a las carátulas de los juegos que trae; las revistas llevan
+ * además su distintivo («MicroHobby nº 45»).
+ */
+@Composable
+fun GameArt(
+    game: com.zxsofa.data.Game,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Fit,
+    showBadge: Boolean = true,
+    small: Boolean = false,
+) {
+    // Imagen y, para las de los juegos de la cinta, su nombre
+    val frames = remember(game.coverPath, game.contents) {
+        listOfNotNull(game.coverPath?.let { it to null }) +
+            game.contents.filter { it.cover != null }.map { it.cover!! to it.name }
+    }.distinctBy { it.first }
+    val animate = animatedCoversPref.value && frames.size > 1
+    var index by remember(game.id, frames) { mutableIntStateOf(0) }
+    if (animate) {
+        androidx.compose.runtime.LaunchedEffect(game.id, frames) {
+            // Cada portada a su ritmo, para que no cambien todas a la vez
+            kotlinx.coroutines.delay(1200L + (game.id % 7) * 650L)
+            while (true) {
+                kotlinx.coroutines.delay(4500)
+                index = (index + 1) % frames.size
+            }
+        }
+    }
+    val current = if (animate) index.coerceIn(frames.indices) else 0
+    Box(modifier.background(Color.Black)) {
+        androidx.compose.animation.Crossfade(
+            targetState = current,
+            modifier = Modifier.fillMaxSize(),
+            animationSpec = androidx.compose.animation.core.tween(700),
+            label = "portada",
+        ) { i ->
+            Box(Modifier.fillMaxSize()) {
+                GameCover(game.title, frames.getOrNull(i)?.first ?: game.coverPath, Modifier.fillMaxSize(), contentScale)
+                val caption = frames.getOrNull(i)?.second
+                if (caption != null && !small) {
+                    Text(
+                        caption,
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                    )
+                }
+            }
+        }
+        val badge = game.magazineBadge
+        if (showBadge && badge != null) MagazineBadge(badge, small, Modifier.align(Alignment.TopStart))
+    }
+}
+
+/** Distintivo de cinta de revista: rayas del Spectrum y el nombre. */
+@Composable
+fun MagazineBadge(text: String, small: Boolean = false, modifier: Modifier = Modifier) {
+    Row(
+        modifier.padding(if (small) 3.dp else 6.dp)
+            .clip(RoundedCornerShape(if (small) 4.dp else 6.dp))
+            .background(Color.Black.copy(alpha = 0.82f))
+            .padding(horizontal = if (small) 4.dp else 7.dp, vertical = if (small) 2.dp else 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RainbowStripes(stripe = if (small) 3.dp else 4.dp)
+        Spacer(Modifier.width(if (small) 4.dp else 6.dp))
+        Text(text, color = Color.White, fontSize = if (small) 9.sp else 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}

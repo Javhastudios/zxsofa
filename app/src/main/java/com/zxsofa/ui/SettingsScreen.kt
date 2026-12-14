@@ -58,6 +58,7 @@ fun SettingsScreen(vm: LibraryViewModel) {
     var touch by remember { mutableStateOf(s.touchMode) }
     var opacity by remember { mutableFloatStateOf(s.controlsOpacity) }
     var fastLoad by remember { mutableStateOf(s.fastLoad) }
+    var animated by remember { mutableStateOf(s.animatedCovers) }
     var vibration by remember { mutableStateOf(s.vibration) }
     var autoSave by remember { mutableStateOf(s.autoSave) }
 
@@ -99,6 +100,9 @@ fun SettingsScreen(vm: LibraryViewModel) {
 
             SectionTitle("Carga y partidas")
             SwitchRow("Carga rápida de cintas", fastLoad) { fastLoad = it; s.fastLoad = it }
+            SwitchRow("Portadas animadas en revistas y recopilaciones", animated) {
+                animated = it; s.animatedCovers = it; animatedCoversPref.value = it
+            }
             Text("Desactívala para ver (y oír) las franjas de carga como en el original.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SwitchRow("Guardar al salir para poder «Continuar»", autoSave) { autoSave = it; s.autoSave = it }

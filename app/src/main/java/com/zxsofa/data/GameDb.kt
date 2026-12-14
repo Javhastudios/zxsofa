@@ -33,7 +33,9 @@ class GameDb(context: Context) : SQLiteOpenHelper(context, "games.db", null, VER
                 play_count INTEGER NOT NULL DEFAULT 0,
                 notes TEXT,
                 docs TEXT,
-                pok_path TEXT
+                pok_path TEXT,
+                contents TEXT,
+                magazine TEXT
             )
             """.trimIndent()
         )
@@ -48,6 +50,10 @@ class GameDb(context: Context) : SQLiteOpenHelper(context, "games.db", null, VER
         if (oldVersion < 4) {
             db.execSQL("ALTER TABLE games ADD COLUMN docs TEXT")
             db.execSQL("ALTER TABLE games ADD COLUMN pok_path TEXT")
+        }
+        if (oldVersion < 5) {
+            db.execSQL("ALTER TABLE games ADD COLUMN contents TEXT")
+            db.execSQL("ALTER TABLE games ADD COLUMN magazine TEXT")
         }
     }
 
@@ -145,6 +151,8 @@ class GameDb(context: Context) : SQLiteOpenHelper(context, "games.db", null, VER
         put("notes", notes)
         put("docs", docs.joinToString("\n").ifBlank { null })
         put("pok_path", pokPath)
+        put("contents", if (contents.isEmpty()) null else TapeItem.serialize(contents))
+        put("magazine", magazine)
     }
 
     private fun Cursor.str(col: String): String? = getColumnIndexOrThrow(col).let { if (isNull(it)) null else getString(it) }
@@ -172,10 +180,12 @@ class GameDb(context: Context) : SQLiteOpenHelper(context, "games.db", null, VER
         notes = str("notes"),
         docs = str("docs")?.split("\n")?.filter { it.isNotBlank() } ?: emptyList(),
         pokPath = str("pok_path"),
+        contents = TapeItem.parse(str("contents")),
+        magazine = str("magazine"),
     )
 
     companion object {
-        const val VERSION = 4
+        const val VERSION = 5
 
         /** Orden "natural": MicroHobby 2 antes que MicroHobby 10. */
         fun naturalCompare(a: String, b: String): Int {

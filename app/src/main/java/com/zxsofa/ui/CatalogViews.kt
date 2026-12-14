@@ -175,7 +175,7 @@ private fun CarouselHero(game: Game, height: androidx.compose.ui.unit.Dp, onClic
             )
         )
         Row(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            GameCover(game.title, game.coverPath, Modifier.width(110.dp).fillMaxHeight().clip(RoundedCornerShape(8.dp)))
+            GameArt(game, Modifier.width(110.dp).fillMaxHeight().clip(RoundedCornerShape(8.dp)), small = true)
             Spacer(Modifier.width(18.dp))
             Column(Modifier.weight(1f)) {
                 Text(game.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -203,7 +203,7 @@ private fun CarouselCard(game: Game, onFocus: () -> Unit, onClick: () -> Unit) {
             .graphicsLayer { val s = if (isFocused) 1.07f else 1f; scaleX = s; scaleY = s }
             .then(if (isFocused) Modifier.border(BorderStroke(3.dp, ZxColors.Yellow), shape) else Modifier),
     ) {
-        GameCover(game.title, game.coverPath, Modifier.fillMaxWidth().aspectRatio(0.78f))
+        GameArt(game, Modifier.fillMaxWidth().aspectRatio(0.78f))
         Text(
             game.title,
             maxLines = 1,
@@ -356,7 +356,7 @@ private fun ShelfItem(game: Game, boxWidth: androidx.compose.ui.unit.Dp, boxHeig
                 .then(if (isFocused) Modifier.border(BorderStroke(3.dp, ZxColors.Yellow), shape) else Modifier),
         ) {
             Box(Modifier.fillMaxSize()) {
-                GameCover(game.title, game.coverPath, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                GameArt(game, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, small = true)
                 // Brillo de la caja de plástico
                 Box(
                     Modifier.fillMaxSize().background(

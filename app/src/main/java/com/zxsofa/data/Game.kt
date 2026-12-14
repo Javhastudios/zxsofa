@@ -99,7 +99,19 @@ data class Game(
     val docs: List<String> = emptyList(),
     /** Fichero .pok con los POKEs (trucos) del juego. */
     val pokPath: String? = null,
+    /** Juegos que trae la cinta (revistas y recopilaciones). */
+    val contents: List<TapeItem> = emptyList(),
+    /** Distintivo de revista ("MicroHobby nº 45"). null = automático, "" = ninguno. */
+    val magazine: String? = null,
 ) {
+    /** Texto del distintivo de revista, o null si no es una cinta de revista. */
+    val magazineBadge: String?
+        get() = magazine?.ifBlank { null } ?: if (magazine == null) Magazines.badgeFor(title) else null
+
+    /** Imágenes de la portada animada: la portada y las carátulas de los juegos de la cinta. */
+    val coverCycle: List<String>
+        get() = (listOfNotNull(coverPath) + contents.mapNotNull { it.cover }).distinct()
+
     val subtitle: String
         get() = listOfNotNull(year, publisher).joinToString(" · ")
 
@@ -148,4 +160,76 @@ object Sides {
         }.toList()
         return if (parts.isEmpty()) "Cinta ${index + 1}" else parts.joinToString(" · ")
     }
+}
+
+/** Un juego dentro de una cinta de revista o recopilación. */
+data class TapeItem(
+    /** Cinta/cara del juego (índice en allFiles). */
+    val file: Int,
+    /** Bloque de la cabecera del programa (numeración de libspectrum, la misma que Fuse). */
+    val block: Int,
+    /** Nombre en la cabecera de la cinta (máx. 10 letras). */
+    val tapeName: String,
+    /** Nombre a mostrar. */
+    val name: String,
+    val year: String? = null,
+    val publisher: String? = null,
+    val zxdbId: String? = null,
+    /** Carátula descargada (ruta absoluta). */
+    val cover: String? = null,
+) {
+    fun toJson() = org.json.JSONObject().apply {
+        put("file", file); put("block", block); put("tapeName", tapeName); put("name", name)
+        put("year", year); put("publisher", publisher); put("zxdbId", zxdbId); put("cover", cover)
+    }
+
+    companion object {
+        fun fromJson(o: org.json.JSONObject) = TapeItem(
+            file = o.optInt("file"), block = o.optInt("block"),
+            tapeName = o.optString("tapeName"), name = o.optString("name"),
+            year = o.optString("year").takeIf { !o.isNull("year") && it.isNotBlank() },
+            publisher = o.optString("publisher").takeIf { !o.isNull("publisher") && it.isNotBlank() },
+            zxdbId = o.optString("zxdbId").takeIf { !o.isNull("zxdbId") && it.isNotBlank() },
+            cover = o.optString("cover").takeIf { !o.isNull("cover") && it.isNotBlank() },
+        )
+
+        fun serialize(list: List<TapeItem>): String = org.json.JSONArray().apply { list.forEach { put(it.toJson()) } }.toString()
+
+        fun parse(s: String?): List<TapeItem> = try {
+            if (s.isNullOrBlank()) emptyList()
+            else org.json.JSONArray(s).let { a -> (0 until a.length()).map { fromJson(a.getJSONObject(it)) } }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+}
+
+/** Revistas que traían cinta: reconoce el título y arma el distintivo ("MicroHobby nº 45"). */
+object Magazines {
+    private val known = listOf(
+        Regex("(?i)micro\\s*hobby") to "MicroHobby",
+        Regex("(?i)micro\\s*man[ií]a") to "Micromanía",
+        Regex("(?i)your\\s*sinclair") to "Your Sinclair",
+        Regex("(?i)sinclair\\s*user") to "Sinclair User",
+        Regex("(?i)\\bcrash\\b") to "Crash",
+        Regex("(?i)input\\s*sinclair") to "Input Sinclair",
+        Regex("(?i)zx\\s*computing") to "ZX Computing",
+        Regex("(?i)\\bmicro\\s*user\\b") to "Micro User",
+    )
+
+    fun nameFor(title: String): String? = known.firstOrNull { it.first.containsMatchIn(title) }?.second
+
+    fun badgeFor(title: String): String? {
+        val name = nameFor(title) ?: return null
+        // Número: "Issue 37", "nº 45", "#12" o el último número suelto del título
+        val num = Regex("(?i)(?:issue|n[ºo°]\\.?|num(?:ero|ber)?\\.?|#)\\s*(\\d{1,4})").find(title)?.groupValues?.get(1)
+            ?: Regex("(?<![\\d])(\\d{1,4})(?![\\d])").findAll(title).map { it.groupValues[1] }
+                .firstOrNull { !it.matches(Regex("19[89]\\d|20\\d\\d")) }
+        return if (num != null) "$name nº ${num.trimStart('0').ifEmpty { "0" }}" else name
+    }
+
+    /** ¿Es una recopilación o pack (aunque no sea de revista)? */
+    fun isCompilation(game: Game): Boolean =
+        game.genre?.contains(Regex("(?i)pack|compilation|recopila|compilaci")) == true ||
+            Regex("(?i)\\b(pack|compilation|recopilaci[oó]n|collection)\\b").containsMatchIn(game.title)
 }

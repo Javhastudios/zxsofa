@@ -223,6 +223,13 @@ class EmulatorActivity : ComponentActivity(), EmulatorEngine.Listener {
     override fun onStarted() {
         // Hilo del emulador, con el juego ya cargado: preparamos sus POKEs
         game?.pokPath?.let { if (java.io.File(it).exists()) NativeCore.nativePokLoad(it) }
+        // Arrancar directamente en un juego de la cinta (revistas y recopilaciones)
+        val block = intent.getIntExtra("tapeBlock", -1)
+        if (block >= 0) {
+            val file = intent.getIntExtra("tapeFile", 0)
+            if (file > 0) NativeCore.nativeTapeSelect(file)
+            NativeCore.nativeTapeLoadBlock(block)
+        }
     }
 
     private fun refreshPokes() = engine.pokList { list -> runOnUiThread { pokes = list } }

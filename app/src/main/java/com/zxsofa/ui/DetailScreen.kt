@@ -54,6 +54,9 @@ import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -81,7 +84,12 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
-fun DetailScreen(vm: LibraryViewModel, gameId: Long, onPlay: (Game, Boolean) -> Unit) {
+fun DetailScreen(
+    vm: LibraryViewModel,
+    gameId: Long,
+    onPlay: (Game, Boolean) -> Unit,
+    onPlayItem: (Game, com.zxsofa.data.TapeItem) -> Unit = { _, _ -> },
+) {
     val all by vm.games.collectAsState()
     val game = all.firstOrNull { it.id == gameId }
     if (game == null) {
@@ -100,7 +108,7 @@ fun DetailScreen(vm: LibraryViewModel, gameId: Long, onPlay: (Game, Boolean) -> 
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth > 640.dp
             val cover = @Composable { m: Modifier ->
-                GameCover(game.title, game.coverPath, m.clip(RoundedCornerShape(12.dp)))
+                GameArt(game, m.clip(RoundedCornerShape(12.dp)))
             }
             val info = @Composable {
                 Column {
@@ -109,6 +117,7 @@ fun DetailScreen(vm: LibraryViewModel, gameId: Long, onPlay: (Game, Boolean) -> 
                     PlayButtons(game, hasSave, playFocus, onPlay)
                     Spacer(Modifier.height(12.dp))
                     ActionButtons(vm, game, onDelete = { confirmDelete = true })
+                    TapeContents(vm, game, onPlayItem)
 
                     SectionTitle("Ficha")
                     InfoLine("Género", game.genre)
@@ -422,4 +431,73 @@ private fun CropDialog(full: File, onDismiss: () -> Unit, onSave: (Float) -> Uni
         confirmButton = { TextButton(onClick = { onSave(pos) }) { Text("Guardar") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
+}
+
+/** «Contenido de la cinta»: los juegos de una revista o recopilación, cada uno con su botón Jugar. */
+@Composable
+private fun TapeContents(vm: LibraryViewModel, game: Game, onPlayItem: (Game, com.zxsofa.data.TapeItem) -> Unit) {
+    val wants = remember(game.title, game.genre, game.magazine) { vm.repo.wantsContents(game) }
+    if (!wants && game.contents.isEmpty()) return
+    if (tapeFiles(game).isEmpty()) return
+    val busy = game.id in vm.contentsBusy
+    LaunchedEffect(game.id) { if (game.contents.isEmpty()) vm.buildContents(game) }
+    var editing by remember { mutableStateOf<Int?>(null) }
+
+    SectionTitle("Contenido de la cinta")
+    if (busy) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        Spacer(Modifier.width(8.dp))
+        Text("Buscando los juegos de la cinta…", style = MaterialTheme.typography.bodySmall)
+    }
+    if (game.contents.isEmpty() && !busy) {
+        Text("No se han encontrado programas en la cinta.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    val multi = game.allFiles.size > 1
+    game.contents.forEachIndexed { i, item ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            GameCover(item.name, item.cover, Modifier.width(46.dp).height(58.dp).clip(RoundedCornerShape(6.dp)))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(item.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                val sub = listOfNotNull(
+                    item.year, item.publisher,
+                    if (multi) Sides.label(game.allFiles.getOrElse(item.file) { "" }, item.file) else null,
+                ).joinToString(" · ")
+                if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = { editing = i }) { Icon(Icons.Default.Edit, "Corregir") }
+            FilledTonalButton(onClick = { onPlayItem(game, item) }) {
+                Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Jugar")
+            }
+        }
+    }
+    if (game.contents.isNotEmpty() && !busy) {
+        TextButton(onClick = { vm.buildContents(game) }) { Text("Volver a leer la cinta") }
+    }
+
+    editing?.let { i ->
+        val item = game.contents.getOrNull(i) ?: return@let
+        var name by remember(i) { mutableStateOf(item.name) }
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text("Corregir juego") },
+            text = {
+                Column {
+                    Text("En la cinta se llama «${item.tapeName}». Escribe el nombre del juego para buscarlo en ZXDB.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Nombre") }, modifier = Modifier.fillMaxWidth().tvEscape())
+                }
+            },
+            confirmButton = {
+                Button(onClick = { vm.editContentItem(game, i, name, remove = false); editing = null }, enabled = name.isNotBlank()) { Text("Buscar y guardar") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { vm.editContentItem(game, i, null, remove = true); editing = null }) { Text("Quitar de la lista") }
+                    TextButton(onClick = { editing = null }) { Text("Cancelar") }
+                }
+            },
+        )
+    }
 }

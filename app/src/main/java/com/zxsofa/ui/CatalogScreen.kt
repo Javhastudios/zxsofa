@@ -182,7 +182,7 @@ private fun GameCard(game: Game, identifying: Boolean, onClick: () -> Unit) {
         modifier = Modifier.focusHighlight(interaction, shape),
     ) {
         Box {
-            GameCover(game.title, game.coverPath, Modifier.fillMaxWidth().aspectRatio(0.78f).clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)))
+            GameArt(game, Modifier.fillMaxWidth().aspectRatio(0.78f).clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)))
             if (identifying) {
                 CircularProgressIndicator(Modifier.align(Alignment.TopStart).padding(8.dp).size(22.dp), strokeWidth = 3.dp)
             }

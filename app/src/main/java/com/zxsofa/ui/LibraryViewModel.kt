@@ -75,7 +75,31 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     val messages: SharedFlow<String> = _messages
 
     init {
-        viewModelScope.launch { repo.refresh() }
+        viewModelScope.launch {
+            repo.refresh()
+            // Revistas y recopilaciones sin la lista de juegos: se busca en segundo plano
+            kotlinx.coroutines.delay(4000)
+            repo.games.value.filter { repo.wantsContents(it) && it.contents.isEmpty() && tapeFiles(it).isNotEmpty() }
+                .forEach { g -> if (g.id !in contentsBusy) buildContentsNow(g) }
+        }
+    }
+
+    /** Juegos cuya lista de contenido se está buscando. */
+    var contentsBusy by mutableStateOf(setOf<Long>())
+        private set
+
+    private suspend fun buildContentsNow(game: Game) {
+        contentsBusy = contentsBusy + game.id
+        try { repo.buildContents(game) } catch (e: Exception) { }
+        contentsBusy = contentsBusy - game.id
+    }
+
+    fun buildContents(game: Game) = viewModelScope.launch { if (game.id !in contentsBusy) buildContentsNow(game) }
+
+    fun editContentItem(game: Game, index: Int, newName: String?, remove: Boolean) = viewModelScope.launch {
+        contentsBusy = contentsBusy + game.id
+        try { repo.editContentItem(game, index, newName, remove) } catch (e: Exception) { }
+        contentsBusy = contentsBusy - game.id
     }
 
     fun visibleGames(all: List<Game>): List<Game> {

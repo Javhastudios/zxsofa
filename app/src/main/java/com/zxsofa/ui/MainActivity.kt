@@ -29,9 +29,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        animatedCoversPref.value = vm.settings.animatedCovers
         setContent {
             ZXSofaTheme {
-                MainContent(vm, onPlay = { game, resume -> play(game, resume) })
+                MainContent(vm, onPlay = { game, resume -> play(game, resume) }, onPlayItem = { g, item -> playItem(g, item) })
             }
         }
     }
@@ -45,10 +46,15 @@ class MainActivity : ComponentActivity() {
     private fun play(game: Game, resume: Boolean) {
         startActivity(EmulatorActivity.intent(this, game.id, resume))
     }
+
+    /** Arranca la cinta directamente en uno de sus juegos (revistas y recopilaciones). */
+    fun playItem(game: Game, item: com.zxsofa.data.TapeItem) {
+        startActivity(EmulatorActivity.intent(this, game.id, false).putExtra("tapeFile", item.file).putExtra("tapeBlock", item.block))
+    }
 }
 
 @Composable
-private fun MainContent(vm: LibraryViewModel, onPlay: (Game, Boolean) -> Unit) {
+private fun MainContent(vm: LibraryViewModel, onPlay: (Game, Boolean) -> Unit, onPlayItem: (Game, com.zxsofa.data.TapeItem) -> Unit) {
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
@@ -82,7 +88,7 @@ private fun MainContent(vm: LibraryViewModel, onPlay: (Game, Boolean) -> Unit) {
                     onOpen = { vm.navigate(Screen.Detail(it.id)) },
                     onPlay = { onPlay(it, vm.repo.autoStateFile(it.id).exists()) },
                 )
-                is Screen.Detail -> DetailScreen(vm, s.gameId, onPlay = onPlay)
+                is Screen.Detail -> DetailScreen(vm, s.gameId, onPlay = onPlay, onPlayItem = onPlayItem)
                 is Screen.Edit -> EditScreen(vm, s.gameId)
                 is Screen.CoverSearch -> CoverSearchScreen(vm, s.gameId)
                 is Screen.TapePlayer -> TapePlayerScreen(vm, s.gameId)

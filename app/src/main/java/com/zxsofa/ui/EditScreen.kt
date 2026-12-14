@@ -54,6 +54,7 @@ fun EditScreen(vm: LibraryViewModel, gameId: Long) {
     var publisher by remember { mutableStateOf(game.publisher ?: "") }
     var genre by remember { mutableStateOf(game.genre ?: "") }
     var notes by remember { mutableStateOf(game.notes ?: "") }
+    var badge by remember { mutableStateOf(game.magazineBadge ?: "") }
     var machine by remember { mutableStateOf(game.machine) }
     var controls by remember { mutableStateOf(game.controls) }
     val pickTapes = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -74,6 +75,12 @@ fun EditScreen(vm: LibraryViewModel, gameId: Long) {
                 OutlinedTextField(publisher, { publisher = it }, label = { Text("Compañía") }, singleLine = true, modifier = Modifier.weight(2f).tvEscape())
             }
             OutlinedTextField(genre, { genre = it }, label = { Text("Género") }, singleLine = true, modifier = Modifier.fillMaxWidth().tvEscape())
+            OutlinedTextField(
+                badge, { badge = it },
+                label = { Text("Distintivo de revista (vacío = ninguno)") },
+                placeholder = { Text("MicroHobby nº 45") },
+                singleLine = true, modifier = Modifier.fillMaxWidth().tvEscape(),
+            )
             OutlinedTextField(notes, { notes = it }, label = { Text("Notas (teclas, trucos…)") }, minLines = 2, modifier = Modifier.fillMaxWidth().tvEscape(multiLine = true))
 
             SectionTitle("Cintas y caras")
@@ -117,6 +124,13 @@ fun EditScreen(vm: LibraryViewModel, gameId: Long) {
                             publisher = publisher.trim().ifBlank { null },
                             genre = genre.trim().ifBlank { null },
                             notes = notes.trim().ifBlank { null },
+                            magazine = badge.trim().let { b ->
+                                val auto = com.zxsofa.data.Magazines.badgeFor(title.trim().ifBlank { game.title })
+                                when {
+                                    b == (auto ?: "") -> null      // lo que sale solo: automático
+                                    else -> b                      // a mano ("" = sin distintivo)
+                                }
+                            },
                             machine = machine,
                             controls = controls,
                         )

@@ -479,11 +479,94 @@ class GameRepository(private val context: Context) {
     }
 
     suspend fun delete(game: Game) = withContext(Dispatchers.IO) {
-        (game.allFiles + game.docs + listOfNotNull(game.coverPath, game.screenPath, game.pokPath)).forEach { File(it).delete() }
+        (game.allFiles + game.docs + listOfNotNull(game.coverPath, game.screenPath, game.pokPath) + game.contents.mapNotNull { it.cover })
+            .forEach { File(it).delete() }
         File(docsRoot, game.id.toString()).delete()
         File(context.cacheDir, "cintas_${game.id}.m3u").delete()
         statesDir.listFiles { f -> f.name.startsWith("${game.id}_") }?.forEach { it.delete() }
         db.delete(game.id)
+        _games.value = db.all()
+    }
+
+    // ------------------------------------------------- contenido de la cinta
+
+    private val contentsDir = File(context.filesDir, "contents").apply { mkdirs() }
+
+    /** ¿Merece la pena listar los juegos de esta cinta? Revistas y recopilaciones. */
+    fun wantsContents(game: Game) = game.magazineBadge != null || Magazines.isCompilation(game)
+
+    /**
+     * Lee los programas de las cintas del juego y busca cada uno en ZXDB (nombre, año, carátula).
+     * Las carátulas que ya estén descargadas se conservan.
+     */
+    suspend fun buildContents(game: Game): Game = withContext(Dispatchers.IO) {
+        val old = game.contents
+        val items = mutableListOf<TapeItem>()
+        game.allFiles.forEachIndexed { fi, path ->
+            if (!com.zxsofa.emu.TapeTools.isTape(path) || !File(path).exists()) return@forEachIndexed
+            val r = com.zxsofa.emu.TapeTools.scan(path) ?: return@forEachIndexed
+            r.blocks.filter { it.headerKind == 0 && it.name.isNotBlank() }.forEach { b ->
+                val prev = old.firstOrNull { it.file == fi && it.block == b.index }
+                items += prev ?: TapeItem(file = fi, block = b.index, tapeName = b.name, name = TapeSplitter.prettyName(b.name))
+            }
+        }
+        val identified = items.mapIndexed { i, it -> if (it.zxdbId != null || it.cover != null) it else identifyItem(game, i, it, it.tapeName) }
+        val cur = db.get(game.id) ?: game
+        val g = cur.copy(contents = identified)
+        db.update(g)
+        _games.value = db.all()
+        g
+    }
+
+    /** Busca un juego de la cinta en ZXDB por [query] y descarga su carátula. */
+    private suspend fun identifyItem(game: Game, index: Int, item: TapeItem, query: String): TapeItem {
+        val entry = try {
+            com.zxsofa.net.LocalZxdb.preload(context)
+            val k = com.zxsofa.net.LocalZxdb.key(query)
+            com.zxsofa.net.LocalZxdb.identifyLoaded(query, query)
+                ?: if (k.length >= 4) com.zxsofa.net.LocalZxdb.searchLoaded(query, 10)
+                    .firstOrNull { com.zxsofa.net.LocalZxdb.key(it.title).startsWith(k) } else null
+        } catch (e: Exception) {
+            null
+        } ?: return item
+        var cover: String? = null
+        val urls = (entry.inlay ?: entry.screen)?.let { finder.mediaUrls(it) }
+        if (urls != null) {
+            val raw = File(contentsDir, "${game.id}_${index}_${System.currentTimeMillis()}.img")
+            if (finder.download(urls, raw)) {
+                cover = if (com.zxsofa.net.CoverCrop.isWide(raw)) {
+                    val cut = File(contentsDir, raw.nameWithoutExtension + "_c.img")
+                    val ok = withContext(Dispatchers.Default) { com.zxsofa.net.CoverCrop.crop(raw, com.zxsofa.net.CoverCrop.guess(raw), cut) }
+                    raw.delete()
+                    if (ok) cut.absolutePath else null
+                } else raw.absolutePath
+            }
+        }
+        item.cover?.let { if (it != cover) File(it).delete() }
+        return item.copy(name = entry.title, year = entry.year, publisher = entry.publisher, zxdbId = entry.id.toString(), cover = cover ?: item.cover)
+    }
+
+    /** Corrige un juego de la cinta: nuevo nombre (y se vuelve a buscar) o quitarlo de la lista. */
+    suspend fun editContentItem(game: Game, index: Int, newName: String?, remove: Boolean): Game = withContext(Dispatchers.IO) {
+        val cur = db.get(game.id) ?: game
+        val list = cur.contents.toMutableList()
+        if (index !in list.indices) return@withContext cur
+        if (remove) {
+            list.removeAt(index).cover?.let { File(it).delete() }
+        } else if (!newName.isNullOrBlank()) {
+            val base = list[index].copy(name = newName.trim(), year = null, publisher = null, zxdbId = null)
+            val found = identifyItem(cur, index, base.copy(cover = null), newName.trim())
+            list[index] = if (found.zxdbId != null) found.also { n -> base.cover?.takeIf { it != n.cover }?.let { File(it).delete() } } else base
+        }
+        val g = cur.copy(contents = list)
+        db.update(g)
+        _games.value = db.all()
+        g
+    }
+
+    /** Cambia el distintivo de revista (null = automático, "" = ninguno). */
+    suspend fun setMagazine(game: Game, value: String?) = withContext(Dispatchers.IO) {
+        db.get(game.id)?.let { db.update(it.copy(magazine = value)) }
         _games.value = db.all()
     }
 
@@ -723,6 +806,12 @@ class GameRepository(private val context: Context) {
                     docs.put(entry)
                 }
                 g.pokPath?.let { put("$dir/game.pok", File(it)) }
+                val contents = org.json.JSONArray()
+                g.contents.forEachIndexed { i, item ->
+                    val entry = item.cover?.takeIf { File(it).exists() }?.let { "$dir/contents/$i.img" }
+                    entry?.let { put(it, File(item.cover!!)) }
+                    contents.put(item.copy(cover = entry).toJson())
+                }
                 g.coverPath?.let { put("$dir/cover.img", File(it)) }
                 g.screenPath?.let { put("$dir/screen.img", File(it)) }
                 index.put(org.json.JSONObject().apply {
@@ -736,6 +825,7 @@ class GameRepository(private val context: Context) {
                     put("lastPlayed", g.lastPlayed); put("playCount", g.playCount); put("notes", g.notes)
                     put("docs", docs)
                     put("pok", if (g.pokPath != null && File(g.pokPath).exists()) "$dir/game.pok" else null)
+                    put("contents", contents); put("magazine", g.magazine)
                 })
             }
             val magIndex = org.json.JSONArray()
@@ -789,6 +879,18 @@ class GameRepository(private val context: Context) {
             }
             fun JSONObjectStr(o: org.json.JSONObject, k: String): String? =
                 if (o.isNull(k)) null else o.optString(k).takeIf { it.isNotBlank() }
+
+            // Juegos de la cinta (revistas y recopilaciones) con sus carátulas
+            fun restoreContents(o: org.json.JSONObject, gameId: Long): List<TapeItem> {
+                val a = o.optJSONArray("contents") ?: return emptyList()
+                return (0 until a.length()).map { j ->
+                    val item = TapeItem.fromJson(a.getJSONObject(j))
+                    val cover = item.cover?.let { entry ->
+                        File(contentsDir, "${gameId}_${j}_${System.currentTimeMillis()}.img").takeIf { extract(entry, it) }?.absolutePath
+                    }
+                    item.copy(cover = cover)
+                }
+            }
 
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
@@ -852,6 +954,9 @@ class GameRepository(private val context: Context) {
                             if (!dest.exists()) extract(entry, dest)
                         }
                     }
+                    if (g.contents.isEmpty()) restoreContents(o, g.id).takeIf { it.isNotEmpty() }?.let { g = g.copy(contents = it) }
+                    if (g.magazine == null) JSONObjectStr(o, "magazine")?.let { g = g.copy(magazine = it) }
+                    if (!o.isNull("magazine") && o.has("magazine") && o.optString("magazine") == "" && g.magazine == null) g = g.copy(magazine = "")
                     if (g != existing) { db.update(g); updated++ } else skipped++
                     continue
                 }
@@ -901,7 +1006,8 @@ class GameRepository(private val context: Context) {
                 }
                 val pok = File(pokesDir, "$id.pok").takeIf { extract(JSONObjectStr(o, "pok"), it) }
                 db.update(base.copy(id = id, coverPath = cover?.absolutePath, screenPath = screen?.absolutePath,
-                    docs = docPaths, pokPath = pok?.absolutePath))
+                    docs = docPaths, pokPath = pok?.absolutePath, contents = restoreContents(o, id),
+                    magazine = if (o.isNull("magazine")) null else o.optString("magazine")))
                 added++
             }
             // Revistas (si la copia las incluye): se saltan las que ya están (mismo título y páginas)

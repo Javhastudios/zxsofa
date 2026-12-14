@@ -39,6 +39,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("tvFrame", true)
         set(v) = prefs.edit().putBoolean("tvFrame", v).apply()
 
+    /** Portadas que van cambiando en revistas y recopilaciones. */
+    var animatedCovers: Boolean
+        get() = prefs.getBoolean("animatedCovers", true)
+        set(v) = prefs.edit().putBoolean("animatedCovers", v).apply()
+
     var touchMode: TouchMode
         get() = enumOr(prefs.getString("touch", null), TouchMode.AUTO)
         set(v) = prefs.edit().putString("touch", v.name).apply()

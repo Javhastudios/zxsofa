@@ -257,6 +257,7 @@ private fun CoverCard(title: String, path: String, caption: String?, small: Bool
         val captionSpace = if (showCaption) 22.dp else 0.dp
         val availH = (maxHeight - captionSpace) * 0.86f
         val availW = maxWidth * 0.86f
+        val captionW = maxWidth * 0.9f
         var h = availH
         var w = h * aspect
         if (w > availW) { w = availW; h = w / aspect }
@@ -282,7 +283,7 @@ private fun CoverCard(title: String, path: String, caption: String?, small: Bool
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.width(maxWidth * 0.9f).height(captionSpace).padding(top = 5.dp),
+                    modifier = Modifier.width(captionW).height(captionSpace).padding(top = 5.dp),
                 )
             }
         }

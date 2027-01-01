@@ -67,6 +67,29 @@ class MagazineTest {
         assertEquals(3, game.contents.size)
         assertTrue(game.contents.count { it.cover != null } >= 2)
 
+        // Estantería con caja de pack horizontal: las portadas de los juegos
+        // deben salir enteras encima, sin recortarse
+        run {
+            val wide = File(inst.targetContext.filesDir, "pack_ancho.png")
+            val bmp = Bitmap.createBitmap(640, 420, Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(bmp)
+            c.drawColor(android.graphics.Color.rgb(20, 60, 140))
+            val pnt = android.graphics.Paint().apply { color = android.graphics.Color.YELLOW; textSize = 90f; isFakeBoldText = true }
+            c.drawText("PACK", 200f, 240f, pnt)
+            wide.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            runBlocking { app.repository.update(game.copy(coverPath = wide.absolutePath)); app.repository.refresh() }
+            app.settings.catalogView = "SHELF"
+            ActivityScenario.launch(MainActivity::class.java).use {
+                Thread.sleep(3000)
+                shot("SHELF1")
+                compose.mainClock.advanceTimeBy(6000); Thread.sleep(1500)
+                shot("SHELF2")
+                compose.mainClock.advanceTimeBy(5000); Thread.sleep(1500)
+                shot("SHELF3")
+            }
+            app.settings.catalogView = "GRID"
+        }
+
         ActivityScenario.launch(MainActivity::class.java).use {
             Thread.sleep(3000)
             shot("GRID1")

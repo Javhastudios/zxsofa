@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.shadow
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -206,33 +209,83 @@ fun GameArt(
         }
     }
     val current = if (animate) index.coerceIn(frames.indices) else 0
+    // El pack se queda siempre de fondo; la portada de cada juego aparece
+    // encima, entera y con su forma, como una carta apoyada delante de la caja.
+    val packCover = game.coverPath
+    val cardFrame = frames.getOrNull(current)?.takeIf { it.first != packCover }
+    val dim by androidx.compose.animation.core.animateFloatAsState(
+        if (cardFrame != null) 0.55f else 0f,
+        androidx.compose.animation.core.tween(700), label = "oscurecer",
+    )
     Box(modifier.background(Color.Black)) {
-        androidx.compose.animation.Crossfade(
-            targetState = current,
+        GameCover(game.title, packCover ?: frames.firstOrNull()?.first, Modifier.fillMaxSize(), contentScale)
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
+        androidx.compose.animation.AnimatedContent(
+            targetState = cardFrame,
             modifier = Modifier.fillMaxSize(),
-            animationSpec = androidx.compose.animation.core.tween(700),
-            label = "portada",
-        ) { i ->
-            Box(Modifier.fillMaxSize()) {
-                GameCover(game.title, frames.getOrNull(i)?.first ?: game.coverPath, Modifier.fillMaxSize(), contentScale)
-                val caption = frames.getOrNull(i)?.second
-                if (caption != null && !small) {
-                    Text(
-                        caption,
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
-                            .padding(horizontal = 8.dp, vertical = 5.dp),
-                    )
-                }
-            }
+            transitionSpec = {
+                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(600)) +
+                    androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(600), initialScale = 0.88f)) togetherWith
+                    (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(450)) +
+                        androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(450), targetScale = 1.06f))
+            },
+            contentAlignment = Alignment.Center,
+            label = "carta",
+        ) { frame ->
+            if (frame != null) CoverCard(game.title, frame.first, frame.second, small)
+            else Box(Modifier.fillMaxSize())
         }
         val badge = game.magazineBadge
         if (showBadge && badge != null) MagazineBadge(badge, small, Modifier.align(Alignment.TopStart))
+    }
+}
+
+/** Proporción (ancho/alto) de una imagen sin cargarla entera. */
+private val aspectCache = java.util.concurrent.ConcurrentHashMap<String, Float>()
+private fun imageAspect(path: String): Float = aspectCache.getOrPut(path) {
+    val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    runCatching { android.graphics.BitmapFactory.decodeFile(path, o) }
+    if (o.outWidth > 0 && o.outHeight > 0) o.outWidth.toFloat() / o.outHeight else 0.72f
+}
+
+/** Portada de un juego de la cinta, entera, con sombra y su nombre debajo. */
+@Composable
+private fun CoverCard(title: String, path: String, caption: String?, small: Boolean) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val aspect = remember(path) { imageAspect(path) }
+        val showCaption = caption != null && !small && maxHeight > 90.dp
+        val captionSpace = if (showCaption) 22.dp else 0.dp
+        val availH = (maxHeight - captionSpace) * 0.86f
+        val availW = maxWidth * 0.86f
+        var h = availH
+        var w = h * aspect
+        if (w > availW) { w = availW; h = w / aspect }
+        val shape = RoundedCornerShape(if (small) 3.dp else 5.dp)
+        Column(
+            Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            GameCover(
+                caption ?: title, path,
+                Modifier.width(w).height(h)
+                    .shadow(if (small) 6.dp else 14.dp, shape)
+                    .clip(shape)
+                    .border(1.dp, Color.White.copy(alpha = 0.25f), shape),
+                ContentScale.Crop,
+            )
+            if (showCaption) {
+                Text(
+                    caption!!,
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.width(maxWidth * 0.9f).height(captionSpace).padding(top = 5.dp),
+                )
+            }
+        }
     }
 }
 
